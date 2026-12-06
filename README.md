@@ -27,13 +27,11 @@ Want to name inputs after machines? Add aliases in your config's `inputs`:
 
 ## Install
 
-### macOS
-
 ```sh
 brew install m1ddc
 git clone <this repo> ~/src/ddc-switch && cd ddc-switch
 mise trust && mise install
-just install
+mise exec -- just install
 ```
 
 ### Windows
@@ -42,7 +40,7 @@ just install
 git clone <this repo> $env:USERPROFILE\src\ddc-switch
 cd $env:USERPROFILE\src\ddc-switch
 mise trust; mise install
-just install
+mise exec -- just install
 ```
 
 No extra install needed — `dxva2.dll` ships with Windows.
@@ -60,6 +58,53 @@ Uninstall with `just uninstall` (config is preserved).
 
 No daemon — the binary runs on demand and exits. Self-contained so it works
 from Raycast, launchers, or any environment with a limited PATH.
+
+## For LG Monitor
+
+### Windows
+
+The normal Windows backend uses the built-in `dxva2.dll` DDC/CI API. This path
+does not require an NVIDIA GPU; Intel, AMD, and NVIDIA systems can use it as
+long as the monitor, driver, and connection expose DDC/CI.
+
+Some newer LG monitors, including the WK95U tested with this project, ignore
+the normal input-source command. For these displays, the Windows backend
+detects LG from the monitor's PNP/EDID information and sends selected private
+input values through NVIDIA's raw-I2C API instead:
+
+- LG private input switching currently requires a 64-bit Windows installation,
+  an NVIDIA GPU/driver exposing `nvapi64.dll`, and a DDC path reachable by that
+  GPU.
+- Intel/AMD systems can still use the ordinary DDC commands, but the LG
+  private input path is not implemented for them yet.
+- Hybrid-graphics laptops, multiple GPUs, USB-C docks, KVMs, and adapters may
+  prevent NVIDIA from reaching the monitor's DDC channel.
+- Private input values are monitor/model-specific. `0xD1` is the Type-C value
+  verified for the WK95U; it is not a universal LG value.
+- The private command is write-only from this backend, so an immediate VCP
+  readback cannot reliably confirm the new input. The screen may switch even
+  when the CLI reports that verification is unavailable.
+
+The checked-in `config.default.json` uses generic VCP values. During first
+automatic display discovery, an uncustomized config is saved with LG defaults
+(`hdmi: 0x90`, `dp: 0xD0`, `type-c: 0xD1`) when the detected display is LG.
+Existing customized input mappings are preserved.
+
+If LG detection fails, the standard `dxva2.dll` path is used. If a configured
+private LG value is used without a usable NVIDIA NVAPI path, the command fails
+instead of silently sending an incompatible standard command.
+
+### macOS
+
+When an LG display is detected on first run, the macOS backend uses m1ddc's
+alternate input command for LG's private input values:
+
+- Type-C / DP3: `210`
+- HDMI1: `144`
+- DisplayPort1: `208`
+
+These values are model-specific. Existing customized input mappings are
+preserved, and non-LG displays continue to use the normal `input` command.
 
 ## CLI
 
@@ -106,6 +151,53 @@ Assign hotkeys to your most-used commands via Record Hotkey.
 Brightness/contrast/volume controls are intentionally not exposed as Raycast
 scripts — input switching is the hotkey use case.
 
+## Logi Options+
+
+Logi Options+ can trigger an application from a mouse button, keyboard key, or
+Smart Action. Since the input argument is different for each command, wrap the
+`ddc` command in a platform-native application or script first.
+
+### Windows: CMD wrapper
+
+Create a `.cmd` file for each input. For example, save this as
+`ddcToMacBook.cmd` on the Desktop:
+
+```bat
+@echo off
+"%USERPROFILE%\.local\bin\ddc.exe" type-c
+```
+
+Replace `type-c` with `hdmi` or another configured input as needed. In Logi
+Options+, assign the file through the **Execute** / **Run** action.
+The `.cmd` file contains the argument, so the Options+ action itself does not
+need a separate argument field.
+
+If Windows hides file extensions, enable **File name extensions** in File
+Explorer so the file is saved as `ddcToMacBook.cmd`, not
+`ddcToMacBook.cmd.txt`.
+
+### macOS: Automator application
+
+Create one Automator application for each input:
+
+1. Open **Automator** and choose **New Document → Application**.
+2. Add the **Run Shell Script** action.
+3. Set the shell to `/bin/zsh` and use:
+
+   ```zsh
+   "$HOME/.local/bin/ddc" type-c
+   ```
+
+   Replace `type-c` with `hdmi` or another configured input when needed.
+4. Save it as an application, for example `ddc-type-c.app` in `~/Applications/`.
+5. In Logi Options+, assign the application to the desired button or Smart
+   Action using **Run/Open application**.
+
+Using the absolute path is recommended because Logi Options+ may not inherit
+the same `PATH` as an interactive Terminal.
+
+
+
 ## Claude Code (Skill)
 
 `skills/ddc-display/` contains a Claude Code Skill:
@@ -140,8 +232,13 @@ The Skill tells Claude:
 }
 ```
 
-- `display` — partial name match, backend-specific ID, or index number
-- `inputs` — logical name → VCP 0x60 value (use `ddc caps` on Windows to find values for your monitor)
+- `display` — partial name match, backend-specific ID, or index number. If it is
+  `YOUR_DISPLAY_NAME` or empty, the first command automatically selects and saves
+  the only DDC-visible display. With multiple displays, choose one from the list
+  in the error message; an existing configured value is never overwritten.
+- `inputs` — logical name → monitor input value. Most monitors use VCP 0x60
+  values; LG private-protocol monitors may use model-specific values such as
+  `0xD1` for Type-C. Use `ddc caps` on Windows for the standard values.
 - `toggle` — the two inputs `ddc toggle` cycles between
 - `m1ddcPath` — macOS only; null means find via PATH
 

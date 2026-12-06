@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
  * エントリポイント。ビルドすると単一バイナリ dist/ddc になる。
+ * Entry point. Building it produces the single binary dist/ddc.
  */
 import { runCli } from "./cli.ts";
 

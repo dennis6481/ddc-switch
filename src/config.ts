@@ -1,3 +1,6 @@
+//
+// Modified by Rui Ma on 25 Sep. 2026
+//
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
@@ -14,16 +17,39 @@ export interface Config {
   m1ddcPath: string | null;
 }
 
+/** Generic VCP 0x60 input values used before a monitor is identified. */
+export const DEFAULT_INPUTS: Record<string, number> = {
+  "type-c": 27,
+  hdmi: 17,
+  dp: 15,
+};
+
+/** LG private input values used by the Windows NVAPI side channel. */
+export const LG_WINDOWS_INPUTS: Record<string, number> = {
+  "type-c": 0xd1,
+  hdmi: 0x90,
+  dp: 0xd0,
+};
+
+/** LG alternate input values accepted by m1ddc on macOS. */
+export const LG_MAC_INPUTS: Record<string, number> = {
+  "type-c": 210,
+  hdmi: 144,
+  dp: 208,
+};
+
 export const DEFAULT_CONFIG: Config = {
   display: "YOUR_DISPLAY_NAME",
-  inputs: {
-    "type-c": 27,
-    hdmi: 17,
-    dp: 15,
-  },
+  inputs: DEFAULT_INPUTS,
   toggle: ["type-c", "hdmi"],
   m1ddcPath: null,
 };
+
+/** Returns true when the display still needs one-time automatic discovery. */
+export function isUnconfiguredDisplay(display: string): boolean {
+  const value = display.trim();
+  return value.length === 0 || value === DEFAULT_CONFIG.display;
+}
 
 export async function loadConfig(): Promise<Config> {
   const file = Bun.file(CONFIG_PATH);

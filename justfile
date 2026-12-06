@@ -63,7 +63,7 @@ _link:
     mkdir -p "{{ prefix }}"
     install -m 755 dist/ddc "{{ prefix }}/.ddc.new"
     mv -f "{{ prefix }}/.ddc.new" "{{ prefix }}/ddc"
-    rm -f "{{ prefix }}/ddcd"  # 旧名 (daemon 時代の名残) が残っていたら掃除する
+    rm -f "{{ prefix }}/ddcd"  # 旧名 (daemon 時代の名残) が残っていたら掃除する / Clean up the old name (left over from the daemon era) if present
 
 [windows]
 _link:
@@ -74,7 +74,7 @@ _link:
      if (Test-Path $dst) { Move-Item $dst $old -Force }; \
      Copy-Item dist\ddc.exe $dst -Force; \
      if (Test-Path $old) { try { Remove-Item $old -Force -ErrorAction Stop } catch { Write-Output "    (running process — ddc.old.exe removed next time)" } }
-    @Remove-Item -Force -ErrorAction SilentlyContinue "{{ prefix }}\ddcd.exe", "{{ prefix }}\ddcd.old.exe", "{{ prefix }}\ddc.cmd" # 旧名 (daemon 時代の名残) の掃除
+    @foreach ($p in @("{{ prefix }}\ddcd.exe", "{{ prefix }}\ddcd.old.exe", "{{ prefix }}\ddc.cmd")) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue } } # 旧名 (daemon 時代の名残) の掃除 / Clean up old names (left over from the daemon era)
 
 # config file
 
@@ -143,7 +143,7 @@ raycast:
     New script directory. Register it in Raycast:
       Preferences → Extensions → Script Commands → Add Script Directory
       Cmd+Shift+G → Cmd+V (path is copied) → Enter
-MSG
+    MSG
     else
       echo ""
       echo "Raycast: search for "Switch Display to Type-C" etc."
@@ -216,7 +216,7 @@ _check-path:
 uninstall:
     #!/usr/bin/env bash
     set -euo pipefail
-    rm -f "{{ prefix }}/ddc" "{{ prefix }}/ddcd"  # ddcd は旧名
+    rm -f "{{ prefix }}/ddc" "{{ prefix }}/ddcd"  # ddcd は旧名 / ddcd is the old name
     rm -f "{{ raycast_dir }}"/ddc-*.sh
     for d in "{{ justfile_directory() }}"/skills/*/; do
       rm -rf "{{ skills_dir }}/$(basename "$d")"

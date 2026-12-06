@@ -77,7 +77,7 @@ just uninstall   # remove deployed files (config preserved)
 
 ## Conventions
 
-- Comments in Japanese, user-facing strings in English
+- Comments in English, user-facing strings in English
 - CLI color only in TTY (`NO_COLOR` / `FORCE_COLOR`)
 - New VCP ops: add to `VcpProperty` → backends → `ddc.ts` → `service.ts` → `cli.ts`. Implement on **both** platforms.
 - Monitor-specific values (input codes etc.) go in `config.json`, not code

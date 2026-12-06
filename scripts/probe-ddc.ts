@@ -8,6 +8,15 @@
  *
  *   bun run scripts/probe-ddc.ts             分布を測る
  *   bun run scripts/probe-ddc.ts --interval  読み取り間隔を変えて安定性を比較する
+ *
+ * Debugging tool that measures DDC's "raw" behavior.
+ *
+ * It deliberately bypasses the Ddc class's corrections (serialization, retries, garbage
+ * filtering) and calls the backend directly. Start here when moving to a different monitor
+ * or when reads look suspicious. It only reads, so the screen never switches.
+ *
+ *   bun run scripts/probe-ddc.ts             measure the value distribution
+ *   bun run scripts/probe-ddc.ts --interval  compare stability across read intervals
  */
 import { createBackend } from "../src/ddc.ts";
 import { loadConfig } from "../src/config.ts";
@@ -29,7 +38,10 @@ if (!display) {
 console.log(`バックエンド: ${backend.name}`);
 console.log(`対象: ${display.name || "(unnamed)"} (${display.id})\n`);
 
-/** 補正なしの素の読み取り。失敗も 1 つの結果として文字列で残す */
+/**
+ * 補正なしの素の読み取り。失敗も 1 つの結果として文字列で残す
+ * Plain read with no correction. Failures are kept as a string, as one more result.
+ */
 async function rawRead(property: VcpProperty): Promise<string> {
   try {
     const reading = await backend.get(display!.id, property);
@@ -50,6 +62,7 @@ function distribution(values: string[]): string {
 
 if (Bun.argv.includes("--interval")) {
   // プロパティを交互に読むのが一番厳しい条件なので、それで比較する
+  // Alternating between properties is the harshest condition, so compare under that.
   const sequence: VcpProperty[] = ["input", "luminance", "contrast", "input", "volume", "input"];
   for (const interval of [30, 60, 120, 200, 300, 600]) {
     const inputs: string[] = [];
