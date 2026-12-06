@@ -3,6 +3,9 @@
  * 単一の自己完結バイナリを作る。
  * mise 管理の bun に依存しない実行ファイルになるので、PATH を絞った環境
  * (Raycast, ランチャ, タスクスケジューラ) から素直に起動できる。
+ * Builds a single self-contained binary.
+ * The executable does not depend on the mise-managed bun, so it launches cleanly from
+ * environments with a narrow PATH (Raycast, launchers, Task Scheduler).
  */
 import { $ } from "bun";
 import { rm } from "node:fs/promises";

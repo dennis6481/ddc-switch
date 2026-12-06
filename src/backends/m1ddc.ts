@@ -1,14 +1,21 @@
 /**
  * macOS バックエンド。[m1ddc](https://github.com/waydabber/m1ddc) を spawn する。
+ * macOS backend. Spawns [m1ddc](https://github.com/waydabber/m1ddc).
  *
  * m1ddc は Apple Silicon の IOAVService 経由で DDC/CI を叩く。USB-C (DisplayPort
  * Alt Mode) で接続されたディスプレイが対象で、M1/M2 の内蔵 HDMI ポート経由の
  * ディスプレイは制御できない。
+ * m1ddc drives DDC/CI through Apple Silicon's IOAVService. It targets displays connected
+ * over USB-C (DisplayPort Alt Mode); displays on the M1/M2 built-in HDMI port cannot be controlled.
  *
  * 実測メモ (DELL U3223QE / M3 Pro):
  *   - 入力を HDMI に切り替えた後も USB-C 側の DDC は生きたままで、Mac 側から
  *     USB-C へ復帰させられる。外部ハードなしで往復できる。
  *   - `get input` は m1ddc の help に載っていないが動作し、VCP 0x60 の現在値を返す。
+ * Measurement notes (DELL U3223QE / M3 Pro):
+ *   - After switching input to HDMI, DDC on the USB-C side stays alive, so the Mac can
+ *     switch back to USB-C. Round trips work without extra hardware.
+ *   - `get input` is not in m1ddc's help but works, returning the current VCP 0x60 value.
  */
 
 import {
@@ -44,10 +51,25 @@ const LG_INPUT_ALT_VALUES = new Set([144, 145, 208, 209, 210]);
  *
  * Windows の dxva2 経由では同じモニタでもこの現象は起きないので、m1ddc か
  * IOAVService 側の問題と見ている (docs/ddc-findings.md)。
+ *
+ * Garbage value returned when an m1ddc read fails.
+ *
+ * Measured on a U3223QE, this value comes back about 45% of the time no matter which
+ * property is read. 0x6E is the destination address of the DDC/CI reply frame itself, so
+ * presumably the reply is misparsed and its first byte picked up as the value. Indeed,
+ * `get luminance` returns 110 on a monitor whose `max luminance` is 100, so it can never be valid.
+ * Stretching the read interval to 600ms did not change the rate, so instead of waiting
+ * we handle it by re-reading whenever this value arrives.
+ *
+ * The same monitor never does this through dxva2 on Windows, so we consider it an issue
+ * in m1ddc or IOAVService (docs/ddc-findings.md).
  */
 const GARBAGE_VALUE = 0x6e; // = 110
 
-/** ddc のプロパティ名は m1ddc のサブコマンド名と一致しているのでそのまま渡せる */
+/**
+ * ddc のプロパティ名は m1ddc のサブコマンド名と一致しているのでそのまま渡せる
+ * ddc's property names match m1ddc's subcommand names, so they can be passed through as is.
+ */
 const COMMAND: Record<VcpProperty, string> = {
   input: "input",
   luminance: "luminance",
@@ -62,8 +84,10 @@ export class M1ddcBackend implements DdcBackend {
   readonly name = "m1ddc";
   readonly minIntervalMs = 120;
   // 1 回の読み取りが約 55% でしか成功しないので、2 回一致を得るには余裕が要る
+  // A single read succeeds only about 55% of the time, so getting two matches needs headroom.
   readonly readAttempts = 10;
   // USB-C 側のリンクは切替後も生きたままなので、応答が戻るのは速い
+  // The USB-C link stays alive after a switch, so responses come back quickly.
   readonly verifyWindowMs = 5_000;
   readonly readFailureHint =
     "DDC reads through m1ddc fail about 45% of the time on this monitor; " +
@@ -77,7 +101,10 @@ export class M1ddcBackend implements DdcBackend {
     this.#bin = m1ddcPath;
   }
 
-  /** m1ddc の実行パスを解決する。Homebrew の既定パスも探す。 */
+  /**
+   * m1ddc の実行パスを解決する。Homebrew の既定パスも探す。
+   * Resolves the m1ddc executable path, also checking Homebrew's default locations.
+   */
   async binary(): Promise<string> {
     if (this.#resolved) return this.#resolved;
     const candidates = [
@@ -109,6 +136,7 @@ export class M1ddcBackend implements DdcBackend {
     ]);
     if (exitCode !== 0) {
       // m1ddc はエラーメッセージを stdout に出すことがあるので両方拾う
+      // m1ddc sometimes prints errors to stdout, so capture both streams.
       const detail = (stderr.trim() || stdout.trim() || "(no output)").replace(/\s+/g, " ");
       throw new DdcError(detail, `${[bin, ...args].join(" ")} (exit ${exitCode})`);
     }
@@ -126,6 +154,7 @@ export class M1ddcBackend implements DdcBackend {
       displays.push({
         index: Number(index),
         // 内蔵ディスプレイなどは名前が "(null)" で返ってくる
+        // Built-in displays and the like come back with the name "(null)".
         name: name === "(null)" ? "" : name,
         brand: isLgName(name) ? "LG" : undefined,
         id: uuid,
@@ -143,6 +172,8 @@ export class M1ddcBackend implements DdcBackend {
     }
     // m1ddc の `max` は別コマンドで、読むたびに DDC 往復が増える。
     // 妥当性の判定はゴミ値の除去で足りているので取りに行かない
+    // m1ddc's `max` is a separate command and adds a DDC round trip per read.
+    // Filtering the garbage value is enough for plausibility, so we don't fetch it.
     return { value, max: null };
   }
 
@@ -158,7 +189,10 @@ export class M1ddcBackend implements DdcBackend {
     return Number.isFinite(echoed) ? echoed : value;
   }
 
-  /** m1ddc は capabilities 文字列を読めない */
+  /**
+   * m1ddc は capabilities 文字列を読めない
+   * m1ddc cannot read the capabilities string.
+   */
   async capabilities(): Promise<string | null> {
     return null;
   }
